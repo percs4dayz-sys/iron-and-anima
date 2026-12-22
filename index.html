@@ -10,7 +10,7 @@
 html,body{height:100%;background:#0d0f14;color:#fff0d2;font:16px/1.45 "Trebuchet MS",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #stage{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 canvas{display:block;outline:none;touch-action:none;image-rendering:pixelated}
-#cover,#turn{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:linear-gradient(#23343d,#141a24 65%,#3a2a24)}
+#cover,#turn,#trouble{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:linear-gradient(#23343d,#141a24 65%,#3a2a24)}
 #cover img{width:min(34vh,150px);image-rendering:pixelated}
 h1{font-size:clamp(28px,8vh,44px);line-height:1}
 #bar{width:min(320px,70vw);height:12px;border:2px solid #e9aa64;background:#0d0f14}
@@ -20,6 +20,7 @@ p{max-width:34em}
 #turn{display:none;z-index:2}
 #turn svg{width:92px}
 @media (orientation:portrait) and (pointer:coarse){#turn{display:flex}}
+#trouble{z-index:3}#why{font-size:12px;opacity:.6;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -37,10 +38,16 @@ p{max-width:34em}
 <h1>Turn your phone sideways</h1>
 <p>If the screen doesn't turn, switch off rotation lock in Control Center.</p>
 </div>
+<div id="trouble" hidden>
+<h1>The game stopped</h1>
+<p>Your last save is safe. Tap to carry on from there.</p>
+<button id="again">Reload</button>
+<p id="why"></p>
+</div>
 <script src="engine.js?v=33c94cb317"></script>
 <script>
 {
-const PARTS = {"index.wasm": {"files": ["wasm0.bin?v=2862a06f11", "wasm1.bin?v=2862a06f11"], "size": 39514754, "bytes": 10054758}, "index.pck": {"files": ["pck0.bin?v=0db273b43c", "pck1.bin?v=0db273b43c", "pck2.bin?v=0db273b43c", "pck3.bin?v=0db273b43c", "pck4.bin?v=0db273b43c"], "size": 44790424, "bytes": 40635733}};
+const PARTS = {"index.wasm": {"files": ["wasm0.bin?v=2862a06f11", "wasm1.bin?v=2862a06f11"], "size": 39514754, "bytes": 10054758}, "index.pck": {"files": ["pck0.bin?v=e0e0ea61f0", "pck1.bin?v=e0e0ea61f0", "pck2.bin?v=e0e0ea61f0", "pck3.bin?v=e0e0ea61f0", "pck4.bin?v=e0e0ea61f0"], "size": 44790952, "bytes": 40636305}};
 const $ = id => document.getElementById(id);
 const realFetch = window.fetch.bind(window);
 // The engine asks for two big files. They are hosted in compressed pieces, so hand it one joined stream.
@@ -88,6 +95,29 @@ function fail(e) {
   $("bar").hidden = true;
   $("note").textContent = "The game couldn't load. Check the connection and reload the page. (" + (e && e.message || e) + ")";
 }
+// The engine only asks for its next frame after the last one ends, so a single browser error in one frame
+// used to freeze the game for good. Skip the bad frame and go on; if it keeps failing, offer a reload.
+function trouble(why) {
+  $("why").textContent = why; $("trouble").hidden = false;
+}
+let slips = [], dead = false;
+const nextFrame = window.requestAnimationFrame.bind(window);
+window.requestAnimationFrame = frame => nextFrame(time => {
+  if (dead) return;
+  try { frame(time); } catch (e) {
+    console.error("frame failed:", e);
+    const now = performance.now();
+    slips = slips.filter(t => now - t < 10000); slips.push(now);
+    // An error inside the game code itself leaves its memory in an unknown state, so don't go on from that.
+    if (e instanceof WebAssembly.RuntimeError || slips.length > 5) { dead = true; trouble(String(e && e.message || e)); }
+    else window.requestAnimationFrame(frame);
+  }
+});
+// Phones take the graphics away from a page when memory runs short. The engine can't recover from that.
+$("stage").addEventListener("webglcontextlost", e => {
+  e.stopPropagation(); e.preventDefault(); dead = true; trouble("The phone took back the game's graphics memory.");
+}, true);
+$("again").onclick = () => location.reload();
 const sizes = { "index.wasm": PARTS["index.wasm"].size, "index.pck": PARTS["index.pck"].size };
 const engine = new Engine({
   args: [], canvasResizePolicy: 0, executable: "index", mainPack: "index.pck",
