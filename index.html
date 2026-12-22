@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Iron & Anima</title>
+<meta name="claude:search" content="Iron & Anima, a retro pixel-art action RPG that runs in the browser. The player explores towns and dungeons, fights in real time, collects gear and bonds with creatures called Anima. Built for phones held sideways, with on-screen touch sticks and skill buttons.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0d0f14;color:#fff0d2;font:16px/1.45 "Trebuchet MS",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+canvas{display:block;outline:none;touch-action:none;image-rendering:pixelated}
+#cover,#turn{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:linear-gradient(#23343d,#141a24 65%,#3a2a24)}
+#cover img{width:min(34vh,150px);image-rendering:pixelated}
+h1{font-size:clamp(28px,8vh,44px);line-height:1}
+#bar{width:min(320px,70vw);height:12px;border:2px solid #e9aa64;background:#0d0f14}
+#fill{height:100%;width:0;background:#e9aa64}
+button{min-height:52px;padding:0 34px;border:2px solid #fff0d2;background:#c8552d;color:#fff;font:700 20px/1 inherit;font-family:inherit}
+p{max-width:34em}
+#turn{display:none;z-index:2}
+#turn svg{width:92px}
+@media (orientation:portrait) and (pointer:coarse){#turn{display:flex}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="canvas" tabindex="0">Your browser can't show the game.</canvas></div>
+<div id="cover">
+<img src="icon.png" alt="">
+<h1>Iron &amp; Anima</h1>
+<div id="bar"><div id="fill"></div></div>
+<p id="note">Loading the game…</p>
+<button id="play" hidden>Play</button>
+</div>
+<div id="turn">
+<svg viewBox="0 0 92 92" fill="none" stroke="#e9aa64" stroke-width="4"><rect x="8" y="10" width="34" height="60" rx="6"/><rect x="26" y="50" width="60" height="34" rx="6" fill="#23343d" stroke="#fff0d2"/><path d="M52 18c14 0 22 8 22 22m-7-7 7 8 7-8"/></svg>
+<h1>Turn your phone sideways</h1>
+<p>If the screen doesn't turn, switch off rotation lock in Control Center.</p>
+</div>
+<script src="engine.js"></script>
+<script>
+{
+const PARTS = {"index.wasm": {"files": ["wasm0.bin", "wasm1.bin"], "size": 39514754, "bytes": 10054758}, "index.pck": {"files": ["pck0.bin", "pck1.bin", "pck2.bin", "pck3.bin", "pck4.bin"], "size": 43718584, "bytes": 39666155}};
+const $ = id => document.getElementById(id);
+const realFetch = window.fetch.bind(window);
+// The engine asks for two big files. They are hosted in compressed pieces, so hand it one joined stream.
+let received = 0;
+const expected = Object.values(PARTS).reduce((n, p) => n + p.bytes, 0);
+async function getPart(url) {
+  for (let attempt = 0; ; attempt++) {
+    let got = 0;
+    try {
+      const r = await realFetch(url);
+      if (!r.ok) throw new Error(url + " " + r.status);
+      const reader = r.body.getReader(), chunks = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return chunks;
+        chunks.push(value); got += value.length; received += value.length;
+        const share = Math.min(1, received / expected);
+        $("fill").style.width = share * 100 + "%";
+        $("note").textContent = "Loading the game… " + Math.round(Math.min(received, expected) / 1e6) + " of " + Math.round(expected / 1e6) + " MB";
+      }
+    } catch (e) {
+      received -= got;
+      if (attempt >= 4) { fail(e); throw e; }
+      await new Promise(ok => setTimeout(ok, 1500 * (attempt + 1)));
+    }
+  }
+}
+function joined(name) {
+  let i = 0;
+  const { files } = PARTS[name];
+  const body = new ReadableStream({
+    async pull(out) {
+      if (i >= files.length) return out.close();
+      for (const chunk of await getPart(files[i++])) out.enqueue(chunk);
+    }
+  });
+  return new Response(body.pipeThrough(new DecompressionStream("gzip")), { headers: { "Content-Type": name.endsWith(".wasm") ? "application/wasm" : "application/octet-stream" } });
+}
+window.fetch = (what, opts) => {
+  const name = String(what && what.url || what).split("?")[0].split("/").pop();
+  return PARTS[name] ? Promise.resolve(joined(name)) : realFetch(what, opts);
+};
+function fail(e) {
+  console.error(e);
+  $("bar").hidden = true;
+  $("note").textContent = "The game couldn't load. Check the connection and reload the page. (" + (e && e.message || e) + ")";
+}
+const sizes = { "index.wasm": PARTS["index.wasm"].size, "index.pck": PARTS["index.pck"].size };
+const engine = new Engine({
+  args: [], canvasResizePolicy: 0, executable: "index", mainPack: "index.pck",
+  experimentalVK: false, focusCanvas: true, gdextensionLibs: [], fileSizes: sizes, canvas: $("canvas"),
+  onExit: () => location.reload()
+});
+// The game fills the space inside the notch and home bar.
+function fit() {
+  const box = $("stage").getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const c = $("canvas"), w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  c.style.width = box.width + "px"; c.style.height = box.height + "px";
+}
+addEventListener("resize", fit);
+if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+fit();
+for (const type of ["gesturestart", "contextmenu", "dblclick"]) document.addEventListener(type, e => e.preventDefault());
+document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+const missing = Engine.getMissingFeatures({ threads: false });
+if (!window.DecompressionStream) missing.push("needs iOS 16.4 or newer");
+if (missing.length) fail(new Error("this browser is too old: " + missing.join(", ")));
+else {
+  // Everything is downloaded before Play shows, so the tap that starts the game also turns the sound on.
+  const pack = engine.preloadFile("index.pck", "index.pck", sizes["index.pck"]);
+  Promise.all([engine.init("index"), pack]).then(() => {
+    $("bar").hidden = true; $("note").textContent = "Your progress saves on this phone.";
+    $("play").hidden = false;
+  }).catch(fail);
+  $("play").onclick = () => {
+    $("play").hidden = true; $("note").textContent = "Starting…";
+    const root = document.documentElement;
+    if (matchMedia("(pointer:coarse)").matches && root.requestFullscreen) root.requestFullscreen().catch(() => {});
+    engine.start({ args: ["--main-pack", "index.pck"] }).then(() => { $("cover").hidden = true; fit(); $("canvas").focus(); }).catch(fail);
+  };
+}
+}
+</script>
+</body>
+</html>
