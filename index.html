@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Iron & Anima</title>
-<meta name="claude:search" content="Iron & Anima, a retro pixel-art action RPG that runs in the browser. The player explores towns and dungeons, fights in real time, collects gear and bonds with creatures called Anima. Built for phones held sideways, with on-screen touch sticks and skill buttons.">
+<title>TetherFall</title>
+<meta name="claude:search" content="TetherFall, a retro pixel-art action RPG that runs in the browser. The player explores towns and dungeons, fights in real time, collects gear and bonds with creatures called Anima. Built for phones held sideways, with on-screen touch sticks and skill buttons.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
 *{box-sizing:border-box;margin:0}
@@ -28,7 +28,7 @@ p{max-width:34em}
 <div id="stage"><canvas id="canvas" tabindex="0">Your browser can't show the game.</canvas></div>
 <div id="cover">
 <img src="icon.png" alt="">
-<h1>Iron &amp; Anima</h1>
+<h1>TetherFall</h1>
 <div id="bar"><div id="fill"></div></div>
 <p id="note">Loading the game…</p>
 <button id="play" hidden>Play</button>
@@ -47,7 +47,7 @@ p{max-width:34em}
 <script src="engine.js?v=33c94cb317"></script>
 <script>
 {
-const PARTS = {"index.wasm": {"files": ["wasm0.bin?v=2862a06f11", "wasm1.bin?v=2862a06f11"], "size": 39514754, "bytes": 10054758}, "index.pck": {"files": ["pck0.bin?v=7ccadd6688", "pck1.bin?v=7ccadd6688", "pck2.bin?v=7ccadd6688", "pck3.bin?v=7ccadd6688", "pck4.bin?v=7ccadd6688"], "size": 46117820, "bytes": 41826871}};
+const PARTS = {"index.wasm": {"files": ["wasm0.bin?v=2862a06f11", "wasm1.bin?v=2862a06f11"], "size": 39514754, "bytes": 10054758}, "index.pck": {"files": ["pck0.bin?v=9f93f2957c", "pck1.bin?v=9f93f2957c", "pck2.bin?v=9f93f2957c", "pck3.bin?v=9f93f2957c", "pck4.bin?v=9f93f2957c"], "size": 46112944, "bytes": 41820034}};
 const $ = id => document.getElementById(id);
 const realFetch = window.fetch.bind(window);
 // The engine asks for two big files. They are hosted in compressed pieces, so hand it one joined stream.
